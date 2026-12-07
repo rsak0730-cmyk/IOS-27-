@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.provider.Settings
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuRemoteProcess
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
@@ -20,17 +21,35 @@ object PrivilegedSystemController {
         }
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * Invokes Shizuku's newProcess via reflection (required on Shizuku API 13+)
+     * to run shell commands with UID 2000 privileges without AIDL boilerplate.
+     */
     fun runPrivilegedCommand(command: String): String {
         if (!isShizukuReady()) return "Shizuku not authorized"
         return try {
-            val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = reader.readText()
+            val newProcessMethod = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            ).apply {
+                isAccessible = true
+            }
+
+            val process = newProcessMethod.invoke(
+                null,
+                arrayOf("sh", "-c", command),
+                null,
+                null
+            ) as ShizukuRemoteProcess
+
+            val output = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
             process.waitFor()
+            process.destroy()
             output
         } catch (e: Exception) {
-            e.message ?: "Command failed"
+            e.cause?.message ?: e.message ?: "Command failed"
         }
     }
 

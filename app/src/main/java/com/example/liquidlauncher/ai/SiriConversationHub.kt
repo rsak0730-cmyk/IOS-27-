@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -133,7 +133,7 @@ fun PersistentSiriAppScreen() {
         mutableStateListOf(
             SiriChatMessage(
                 isUser = false,
-                text = "I have access to your calendar, notifications, contacts, and Shortcuts. Ask anything or describe a workflow to run."
+                text = "I'm OG. I have offline access to your calendar, notifications, contacts, and Shortcuts. Ask anything or describe a workflow to run."
             )
         )
     }
@@ -148,7 +148,7 @@ fun PersistentSiriAppScreen() {
             .padding(16.dp)
     ) {
         Text(
-            text = "Siri Conversations",
+            text = "OG Conversations",
             color = Color.White,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
@@ -182,7 +182,7 @@ fun PersistentSiriAppScreen() {
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },
-            placeholder = { Text("Ask Siri or \"Create shortcut for...\"", color = Color.White.copy(alpha = 0.5f)) },
+            placeholder = { Text("Ask OG or \"Create shortcut for...\"", color = Color.White.copy(alpha = 0.5f)) },
             shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
@@ -205,7 +205,7 @@ fun PersistentSiriAppScreen() {
                         messages.add(SiriChatMessage(isUser = false, text = reply))
                     }
                 }) {
-                    Icon(Icons.Rounded.Send, contentDescription = "Send", tint = Color(0xFF64D2FF))
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color(0xFF64D2FF))
                 }
             }
         )

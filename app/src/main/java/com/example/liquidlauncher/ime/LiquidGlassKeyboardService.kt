@@ -20,9 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.KeyboardCapslock
-import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -280,7 +280,7 @@ private fun LiquidGlassKeyboardUI(
                     .clickable(onClick = onEnter),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.KeyboardReturn, contentDescription = "Return", tint = Color.White)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, contentDescription = "Return", tint = Color.White)
             }
         }
     }

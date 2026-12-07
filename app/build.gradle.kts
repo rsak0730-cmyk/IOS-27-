@@ -13,7 +13,7 @@ android {
         minSdk = 28
         targetSdk = 35
         versionCode = 1
-        versionName = "27.3-liquid"
+        versionName = "27.3-OG-Local"
     }
 
     buildTypes {
@@ -62,9 +62,14 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Shizuku Rootless System Control
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 
+    // 100% Local On-Device LLM Engine (No API Keys)
+    implementation("com.google.mediapipe:tasks-genai:0.10.22")
+
+    // Standalone On-Device ML Kit Vision
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")

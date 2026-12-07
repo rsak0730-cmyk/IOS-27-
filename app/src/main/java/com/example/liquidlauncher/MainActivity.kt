@@ -1,5 +1,6 @@
 package com.example.liquidlauncher
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,8 +8,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,7 +40,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.example.liquidlauncher.ai.LocalSiriBrainRouter
+import com.example.liquidlauncher.ai.OGVoiceAssistantEngine
 import com.example.liquidlauncher.service.LiquidAccessibilityService
 import com.example.liquidlauncher.service.LiquidNotificationService
 import com.example.liquidlauncher.service.OverlayWindowService
@@ -81,6 +88,17 @@ fun LiquidOSRootShell() {
     val searchOpen by LiquidSystemState.searchOrAskVisible.collectAsState()
     val powerOffOpen by LiquidSystemState.powerOffOverlayVisible.collectAsState()
 
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            OGVoiceAssistantEngine.startWakeWordLoop(context) { spokenAfterWake ->
+                siriInitialPrompt = spokenAfterWake
+                siriVisible = true
+            }
+        }
+    }
+
     LaunchedEffect(setupComplete, iconThemeMode) {
         if (setupComplete) {
             val serviceIntent = Intent(context, OverlayWindowService::class.java)
@@ -91,6 +109,36 @@ fun LiquidOSRootShell() {
             }
             WallpaperLightingBridge.syncWallpaperLighting(context)
             apps = loadLauncherApps(context, iconThemeMode)
+
+            // Check if local OG model is installed; prompt installer card on first open
+            LocalSiriBrainRouter.refreshInstallationState(context)
+            if (!LocalSiriBrainRouter.isModelInstalled.value) {
+                siriVisible = true
+            } else {
+                LocalSiriBrainRouter.initializeEngine(context)
+            }
+
+            // Initialize TTS & "Hey OG" wake word
+            OGVoiceAssistantEngine.initTts(context)
+            val hasMic = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (hasMic) {
+                OGVoiceAssistantEngine.startWakeWordLoop(context) { spokenAfterWake ->
+                    siriInitialPrompt = spokenAfterWake
+                    siriVisible = true
+                }
+            } else {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            OGVoiceAssistantEngine.stopAll()
         }
     }
 
@@ -153,7 +201,7 @@ private fun LiquidGlassOnboardingScreen(
 ) {
     val context = LocalContext.current
     var statusText by remember {
-        mutableStateOf("Ready to configure rootless iOS 27 privileges via Shizuku.")
+        mutableStateOf("Ready to configure rootless iOS 27 + OG Local AI via Shizuku.")
     }
 
     Column(
@@ -173,7 +221,7 @@ private fun LiquidGlassOnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "iOS 27 Liquid Glass OS",
+                text = "iOS 27 • OG Local OS",
                 color = Color.White,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold
@@ -202,6 +250,7 @@ private fun LiquidGlassOnboardingScreen(
                         """
                         appops set $pkg SYSTEM_ALERT_WINDOW allow
                         pm grant $pkg android.permission.WRITE_SETTINGS
+                        pm grant $pkg android.permission.RECORD_AUDIO
                         cmd notification allow_listener $notifComponent
                         settings put secure enabled_accessibility_services $accComponent
                         settings put secure accessibility_enabled 1

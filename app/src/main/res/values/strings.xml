@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">iOS 27 Liquid OS</string>
+    <string name="accessibility_service_desc">iOS 27 Gesture Hijacker, Volume HUD, and Siri Screen Context Service</string>
+</resources>

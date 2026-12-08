@@ -3,10 +3,16 @@ package com.example.liquidlauncher.ui.components
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -45,9 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,6 +112,17 @@ fun SplitDynamicIslandPill(
     val showingAlert = !isExpanded && alert != null
     val hasSplitActivity = !isExpanded && !showingAlert && media.title.isNotEmpty() && secondaryActivity != null
 
+    val infiniteTransition = rememberInfiniteTransition(label = "islandGlow")
+    val shimmerAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rimShimmer"
+    )
+
     val mainPillWidth by animateDpAsState(
         targetValue = when {
             isExpanded -> 346.dp
@@ -116,7 +131,7 @@ fun SplitDynamicIslandPill(
             media.title.isNotEmpty() || secondaryActivity != null -> 182.dp
             else -> 126.dp
         },
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
         label = "islandWidth"
     )
     val mainPillHeight by animateDpAsState(
@@ -125,7 +140,7 @@ fun SplitDynamicIslandPill(
             showingAlert -> 54.dp
             else -> 36.dp
         },
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
         label = "islandHeight"
     )
 
@@ -139,13 +154,17 @@ fun SplitDynamicIslandPill(
             modifier = Modifier
                 .width(mainPillWidth)
                 .height(mainPillHeight)
-                .shadow(12.dp, shape)
+                .shadow(14.dp, shape)
                 .clip(shape)
-                .background(Color(0xEB090B10))
+                .background(Color(0xF505070B))
                 .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.06f))
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = shimmerAlpha),
+                            Color(0xFF64D2FF).copy(alpha = if (media.isPlaying || showingAlert) shimmerAlpha else 0.15f),
+                            Color(0xFFBF5AF2).copy(alpha = if (media.isPlaying || showingAlert) shimmerAlpha * 0.7f else 0.10f)
+                        )
                     ),
                     shape = shape
                 )
@@ -305,8 +324,8 @@ fun SplitDynamicIslandPill(
                     .size(36.dp)
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Color(0xEB090B10))
-                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                    .background(Color(0xF505070B))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                     .clickable(onClick = onToggleExpand),
                 contentAlignment = Alignment.Center
             ) {
@@ -321,29 +340,26 @@ fun SplitDynamicIslandPill(
     }
 }
 
+/**
+ * Bezel-attached organic black-glass Volume HUD synced to physical Volume Up/Down keys.
+ */
 @Composable
 fun LiquidGlassVolumeHUD() {
     val context = LocalContext.current
     val isVisible by VolumeHudState.isVisible.collectAsState()
     val volumeFraction by VolumeHudState.volumeFraction.collectAsState()
-    var isExpandedPill by remember { mutableStateOf(false) }
 
     LaunchedEffect(isVisible, volumeFraction) {
         if (isVisible) {
             delay(1850L)
             VolumeHudState.hideIfExpired(1800L)
-            isExpandedPill = false
         }
     }
 
     val animatedFill by animateFloatAsState(
         targetValue = volumeFraction.coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "volumeFill"
-    )
-    val pillWidth by animateDpAsState(
-        targetValue = if (isExpandedPill) 38.dp else 14.dp,
-        label = "volWidth"
     )
 
     AnimatedVisibility(
@@ -351,15 +367,18 @@ fun LiquidGlassVolumeHUD() {
         enter = fadeIn() + slideInHorizontally { -it },
         exit = fadeOut() + slideOutHorizontally { -it }
     ) {
+        val bezelShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
         Box(
             modifier = Modifier
-                .padding(start = 10.dp, top = 160.dp)
-                .width(pillWidth)
-                .height(176.dp)
-                .liquidGlass(CircleShape, tintAlpha = 0.26f)
+                .padding(top = 175.dp)
+                .width(50.dp)
+                .height(174.dp)
+                .clip(bezelShape)
+                .background(Color(0xF506070A))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), bezelShape)
+                .padding(horizontal = 7.dp, vertical = 10.dp)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures { _, dragAmount ->
-                        isExpandedPill = true
                         val dir = if (dragAmount < 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
                         VolumeHudState.onHardwareVolumeChanged(context, dir)
                     }
@@ -368,12 +387,18 @@ fun LiquidGlassVolumeHUD() {
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(animatedFill)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f))
-            )
-            if (isExpandedPill) {
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(animatedFill)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.95f))
+                )
                 Icon(
                     imageVector = if (animatedFill <= 0.01f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = "Volume",

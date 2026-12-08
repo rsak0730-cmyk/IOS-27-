@@ -21,9 +21,7 @@ object OGVoiceAssistantEngine {
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private val scope = CoroutineScope(Dispatchers.Main + Job())
-
-    private val _isWakeWordListening = MutableStateFlow(false)
-    val isWakeWordListening = _isWakeWordListening.asStateFlow()
+    private var silenceTimeoutJob: Job? = null
 
     private val _isActiveCommandListening = MutableStateFlow(false)
     val isActiveCommandListening = _isActiveCommandListening.asStateFlow()
@@ -33,8 +31,6 @@ object OGVoiceAssistantEngine {
 
     private val _voiceAmplitude = MutableStateFlow(0f)
     val voiceAmplitude = _voiceAmplitude.asStateFlow()
-
-    private var onWakeTriggeredCallback: ((String) -> Unit)? = null
 
     fun initTts(context: Context) {
         if (tts != null) return
@@ -56,31 +52,31 @@ object OGVoiceAssistantEngine {
     }
 
     /**
-     * Starts passive "Hey OG" wake-word loop (Gemini-style).
-     */
-    fun startWakeWordLoop(context: Context, onWakeDetected: (initialCommand: String) -> Unit) {
-        onWakeTriggeredCallback = onWakeDetected
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) return
-        _isWakeWordListening.value = true
-        beginRecognitionSession(context, activeMode = false)
-    }
-
-    /**
-     * Starts active voice capture when the user taps the mic or says "Hey OG".
+     * One-shot voice capture with automatic 5-second silence shutoff so the mic never stays stuck ON.
      */
     fun startActiveListening(context: Context, onFinalQuery: (String) -> Unit) {
+        stopListening()
         stopSpeaking()
-        onWakeTriggeredCallback = onFinalQuery
-        _isActiveCommandListening.value = true
-        beginRecognitionSession(context, activeMode = true)
-    }
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) return
 
-    private fun beginRecognitionSession(context: Context, activeMode: Boolean) {
-        speechRecognizer?.destroy()
+        _isActiveCommandListening.value = true
+        _liveTranscript.value = ""
+
+        // Hard auto-disable timer if no sound or action occurs within 5 seconds
+        silenceTimeoutJob?.cancel()
+        silenceTimeoutJob = scope.launch {
+            delay(5000L)
+            if (_isActiveCommandListening.value && _liveTranscript.value.isBlank()) {
+                stopListening()
+            }
+        }
+
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
+                override fun onBeginningOfSpeech() {
+                    silenceTimeoutJob?.cancel()
+                }
                 override fun onRmsChanged(rmsdB: Float) {
                     _voiceAmplitude.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                 }
@@ -90,16 +86,7 @@ object OGVoiceAssistantEngine {
                 }
 
                 override fun onError(error: Int) {
-                    _voiceAmplitude.value = 0f
-                    if (activeMode) {
-                        _isActiveCommandListening.value = false
-                    }
-                    if (_isWakeWordListening.value) {
-                        scope.launch {
-                            delay(600L)
-                            beginRecognitionSession(context, activeMode = false)
-                        }
-                    }
+                    stopListening()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -107,33 +94,10 @@ object OGVoiceAssistantEngine {
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         ?.trim() ?: ""
-
-                    if (activeMode) {
-                        _isActiveCommandListening.value = false
+                    stopListening()
+                    if (spoken.isNotBlank()) {
                         _liveTranscript.value = spoken
-                        if (spoken.isNotBlank()) {
-                            onWakeTriggeredCallback?.invoke(spoken)
-                        }
-                        if (_isWakeWordListening.value) {
-                            scope.launch {
-                                delay(1200L)
-                                beginRecognitionSession(context, activeMode = false)
-                            }
-                        }
-                    } else {
-                        val lower = spoken.lowercase()
-                        if ("hey og" in lower || "ok og" in lower || lower == "og") {
-                            val trailingCommand = lower
-                                .substringAfter("og")
-                                .trim()
-                            onWakeTriggeredCallback?.invoke(trailingCommand)
-                        }
-                        if (_isWakeWordListening.value) {
-                            scope.launch {
-                                delay(400L)
-                                beginRecognitionSession(context, activeMode = false)
-                            }
-                        }
+                        onFinalQuery(spoken)
                     }
                 }
 
@@ -141,10 +105,8 @@ object OGVoiceAssistantEngine {
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull() ?: return
-                    if (activeMode) {
+                    if (partial.isNotBlank()) {
                         _liveTranscript.value = partial
-                    } else if (partial.lowercase().contains("hey og")) {
-                        onWakeTriggeredCallback?.invoke("")
                     }
                 }
 
@@ -155,15 +117,26 @@ object OGVoiceAssistantEngine {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-        runCatching { speechRecognizer?.startListening(intent) }
+        runCatching { speechRecognizer?.startListening(intent) }.onFailure { stopListening() }
+    }
+
+    fun stopListening() {
+        silenceTimeoutJob?.cancel()
+        _isActiveCommandListening.value = false
+        _voiceAmplitude.value = 0f
+        runCatching {
+            speechRecognizer?.stopListening()
+            speechRecognizer?.destroy()
+        }
+        speechRecognizer = null
     }
 
     fun stopAll() {
-        _isWakeWordListening.value = false
-        _isActiveCommandListening.value = false
-        speechRecognizer?.destroy()
-        speechRecognizer = null
+        stopListening()
+        stopSpeaking()
     }
 }

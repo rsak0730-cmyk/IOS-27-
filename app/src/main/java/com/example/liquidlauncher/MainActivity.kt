@@ -1,6 +1,6 @@
 package com.example.liquidlauncher
 
-import android.Manifest
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.liquidlauncher.ai.LocalSiriBrainRouter
 import com.example.liquidlauncher.ai.OGVoiceAssistantEngine
@@ -88,17 +88,6 @@ fun LiquidOSRootShell() {
     val searchOpen by LiquidSystemState.searchOrAskVisible.collectAsState()
     val powerOffOpen by LiquidSystemState.powerOffOverlayVisible.collectAsState()
 
-    val audioPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            OGVoiceAssistantEngine.startWakeWordLoop(context) { spokenAfterWake ->
-                siriInitialPrompt = spokenAfterWake
-                siriVisible = true
-            }
-        }
-    }
-
     LaunchedEffect(setupComplete, iconThemeMode) {
         if (setupComplete) {
             val serviceIntent = Intent(context, OverlayWindowService::class.java)
@@ -110,29 +99,12 @@ fun LiquidOSRootShell() {
             WallpaperLightingBridge.syncWallpaperLighting(context)
             apps = loadLauncherApps(context, iconThemeMode)
 
-            // Check if local OG model is installed; prompt installer card on first open
+            // Initialize local OG state & TTS without keeping the mic permanently ON
             LocalSiriBrainRouter.refreshInstallationState(context)
-            if (!LocalSiriBrainRouter.isModelInstalled.value) {
-                siriVisible = true
-            } else {
+            if (LocalSiriBrainRouter.isModelInstalled.value) {
                 LocalSiriBrainRouter.initializeEngine(context)
             }
-
-            // Initialize TTS & "Hey OG" wake word
             OGVoiceAssistantEngine.initTts(context)
-            val hasMic = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (hasMic) {
-                OGVoiceAssistantEngine.startWakeWordLoop(context) { spokenAfterWake ->
-                    siriInitialPrompt = spokenAfterWake
-                    siriVisible = true
-                }
-            } else {
-                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
         }
     }
 
@@ -152,6 +124,8 @@ fun LiquidOSRootShell() {
                 allApps = apps,
                 onThemeModeChanged = { iconThemeMode = it },
                 onInvokeSiriAI = {
+                    LiquidSystemState.setNotificationCenterOpen(false)
+                    LiquidSystemState.setControlCenterOpen(false)
                     siriInitialPrompt = ""
                     siriVisible = true
                 }
@@ -182,6 +156,7 @@ fun LiquidOSRootShell() {
                 visible = siriVisible,
                 initialPrompt = siriInitialPrompt,
                 onDismiss = {
+                    OGVoiceAssistantEngine.stopListening()
                     siriVisible = false
                     siriInitialPrompt = ""
                 }
@@ -201,7 +176,13 @@ private fun LiquidGlassOnboardingScreen(
 ) {
     val context = LocalContext.current
     var statusText by remember {
-        mutableStateOf("Ready to configure rootless iOS 27 + OG Local AI via Shizuku.")
+        mutableStateOf("Configure rootless iOS 27 privileges via Shizuku and set as your Default Home Launcher.")
+    }
+
+    val homeRoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        statusText = "Default Home Launcher updated! Tap 1-Tap Shizuku Auto-Configure to finish."
     }
 
     Column(
@@ -215,9 +196,9 @@ private fun LiquidGlassOnboardingScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(32.dp), tintAlpha = 0.22f)
+                .liquidGlass(RoundedCornerShape(32.dp), tintAlpha = 0.24f)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -228,10 +209,33 @@ private fun LiquidGlassOnboardingScreen(
             )
             Text(
                 text = statusText,
-                color = Color.White.copy(alpha = 0.8f),
+                color = Color.White.copy(alpha = 0.85f),
                 fontSize = 14.sp
             )
 
+            // Step 1: Set as Default Home Launcher directly on first open
+            OutlinedButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val roleManager = context.getSystemService(RoleManager::class.java)
+                        if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                        ) {
+                            homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                            return@OutlinedButton
+                        }
+                    }
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    }
+                },
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("1. Set as Default Home Launcher", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+
+            // Step 2: 1-Tap Shizuku Auto-Configure
             Button(
                 onClick = {
                     if (!PrivilegedSystemController.isShizukuReady()) {
@@ -266,7 +270,7 @@ private fun LiquidGlassOnboardingScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A84FF)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("1-Tap Shizuku Auto-Configure", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("2. 1-Tap Shizuku Auto-Configure", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
     }

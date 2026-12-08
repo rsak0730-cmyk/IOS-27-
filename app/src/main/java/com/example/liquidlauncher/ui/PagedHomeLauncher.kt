@@ -16,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -117,7 +121,7 @@ fun PagedHomeLauncher(
     val pagerState = rememberPagerState(pageCount = { totalPages })
 
     val wallpaperBrush = Brush.radialGradient(
-        colors = listOf(Color(0xFF1D3557), Color(0xFF111827), Color(0xFF070A0F)),
+        colors = listOf(Color(0xFF1E3A5F), Color(0xFF111B2E), Color(0xFF070A10)),
         radius = 1800f
     )
 
@@ -127,9 +131,7 @@ fun PagedHomeLauncher(
             .background(wallpaperBrush)
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
-                    // Center downward swipe opens "Search or Ask" Spotlight
                     if (dragAmount > 28f) LiquidSystemState.setSearchOrAskOpen(true)
-                    // Upward swipe invokes Siri AI edge glow
                     if (dragAmount < -45f) onInvokeSiriAI()
                 }
             }
@@ -140,7 +142,6 @@ fun PagedHomeLauncher(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top Bar: Dynamic Island + Jiggle/Theme Controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,12 +176,11 @@ fun PagedHomeLauncher(
                     }
                 } else {
                     IconButton(onClick = onInvokeSiriAI) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Siri AI", tint = Color(0xFF64D2FF))
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "OG AI", tint = Color(0xFF64D2FF))
                     }
                 }
             }
 
-            // Horizontal Paged Home Screen + Trailing App Library
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -243,32 +243,43 @@ fun PagedHomeLauncher(
                 }
             }
 
-            // Page Indicator Dots
-            Row(
+            // iOS 27 Glass "Search" Pill above Dock
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.Center
+                contentAlignment = Alignment.Center
             ) {
-                repeat(totalPages) { index ->
-                    val selected = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .size(if (selected) 8.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) Color.White else Color.White.copy(alpha = 0.35f))
+                Row(
+                    modifier = Modifier
+                        .liquidGlass(CircleShape, tintAlpha = 0.24f, borderWidth = 1.dp)
+                        .clickable { LiquidSystemState.setSearchOrAskOpen(true) }
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Search",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            // Optical Liquid Glass Floating Bottom Dock
+            // Floating iOS 27 Clear Liquid Glass Dock
             if (dockApps.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 10.dp)
-                        .liquidGlass(RoundedCornerShape(34.dp), tintAlpha = 0.22f)
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                        .liquidGlass(RoundedCornerShape(34.dp), tintAlpha = 0.26f)
                         .opticalLiquidGlass(refractionStrength = 0.035f)
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -301,7 +312,7 @@ fun PagedHomeLauncher(
             AlertDialog(
                 onDismissRequest = { folderDialogApps = null },
                 confirmButton = {},
-                containerColor = Color(0xD9161B26),
+                containerColor = Color(0xE6121722),
                 title = { Text(categoryTitle, color = Color.White, fontWeight = FontWeight.Bold) },
                 text = {
                     LazyVerticalGrid(
@@ -340,6 +351,9 @@ fun PagedHomeLauncher(
     }
 }
 
+/**
+ * Universal 3D Molded Liquid Glass Squircle Icon Casing (attaches cleanly to ANY Android app icon).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun JiggleAppTile(
@@ -376,10 +390,29 @@ private fun JiggleAppTile(
     ) {
         Box(
             modifier = Modifier
-                .size(62.dp)
+                .size(64.dp)
+                .shadow(12.dp, IOS27SquircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                 .clip(IOS27SquircleShape)
-                .liquidGlass(IOS27SquircleShape, tintAlpha = 0.22f)
-                .opticalLiquidGlass(refractionStrength = 0.04f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.28f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.6.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.95f),
+                            Color.White.copy(alpha = 0.25f),
+                            Color.White.copy(alpha = 0.78f)
+                        )
+                    ),
+                    shape = IOS27SquircleShape
+                )
                 .padding(5.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -389,6 +422,21 @@ private fun JiggleAppTile(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(IOS27SquircleShape)
+            )
+            // Top-edge glossy glass reflection overlay attached over every icon
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(IOS27SquircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.30f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.08f)
+                            )
+                        )
+                    )
             )
             if (isBiometricLocked) {
                 Box(
@@ -413,7 +461,7 @@ private fun JiggleAppTile(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = app.label,
-                color = Color.White.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.94f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

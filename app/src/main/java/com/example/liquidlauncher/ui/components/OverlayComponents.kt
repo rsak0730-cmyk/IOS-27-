@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -57,35 +60,40 @@ import com.example.liquidlauncher.system.ControlCenterVpnSwitcher
 import com.example.liquidlauncher.system.PrivilegedSystemController
 import com.example.liquidlauncher.utils.IndependentAlarmVolumeSlider
 import com.example.liquidlauncher.utils.WallpaperLightingBridge
-import androidx.compose.material.icons.rounded.Wifi
 
+/**
+ * True iOS 27 Clear Liquid Glass surface:
+ * Crisp white/iridescent outer specular rim + translucent clear-glass body + glossy top sheen.
+ */
 fun Modifier.liquidGlass(
     shape: Shape,
-    tintAlpha: Float = 0.18f,
-    borderWidth: Dp = 1.dp
+    tintAlpha: Float = 0.22f,
+    borderWidth: Dp = 1.4.dp
 ): Modifier = composed {
     val frostLevel by LiquidSystemState.glassFrostLevel.collectAsState()
     val ambientColor by WallpaperLightingBridge.ambientGlassTint.collectAsState()
-    val scaledAlpha = (tintAlpha * (0.45f + frostLevel)).coerceIn(0.06f, 0.55f)
+    val baseAlpha = (tintAlpha * (0.55f + frostLevel * 0.65f)).coerceIn(0.10f, 0.58f)
 
-    val glassFill = Brush.verticalGradient(
+    val clearLiquidFill = Brush.verticalGradient(
         colors = listOf(
-            Color.White.copy(alpha = scaledAlpha + 0.10f),
-            ambientColor.copy(alpha = scaledAlpha * 0.35f),
-            Color.White.copy(alpha = scaledAlpha)
+            Color.White.copy(alpha = (baseAlpha + 0.22f).coerceAtMost(0.62f)),
+            ambientColor.copy(alpha = baseAlpha * 0.42f),
+            Color(0xFF0A0F1A).copy(alpha = (baseAlpha + 0.12f).coerceAtMost(0.55f))
         )
     )
-    val specularBorder = Brush.linearGradient(
+    val refractiveRim = Brush.linearGradient(
         colors = listOf(
-            Color.White.copy(alpha = 0.68f),
-            Color.White.copy(alpha = 0.12f),
-            Color.White.copy(alpha = 0.38f)
+            Color.White.copy(alpha = 0.92f),
+            Color(0xFF64D2FF).copy(alpha = 0.35f),
+            Color.White.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.72f)
         )
     )
     this
+        .shadow(elevation = 10.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.35f))
         .clip(shape)
-        .background(glassFill)
-        .border(width = borderWidth, brush = specularBorder, shape = shape)
+        .background(clearLiquidFill)
+        .border(width = borderWidth, brush = refractiveRim, shape = shape)
 }
 
 @Composable
@@ -108,7 +116,7 @@ fun ControlCenterOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.48f))
+                .background(Color.Black.copy(alpha = 0.42f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -122,23 +130,23 @@ fun ControlCenterOverlay(
                     .fillMaxWidth()
                     .clickable(enabled = false) {}
                     .verticalScroll(rememberScrollState())
-                    .liquidGlass(RoundedCornerShape(36.dp), tintAlpha = 0.24f)
+                    .liquidGlass(RoundedCornerShape(38.dp), tintAlpha = 0.26f)
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "Control Center",
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp
                 )
 
-                // Connectivity & Hardware Toggles (Shizuku UID 2000)
+                // Circular Liquid Glass Control Center Toggles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    GlassToggleTile(
+                    GlassCircleToggle(
                         icon = Icons.Rounded.Wifi,
                         label = "Wi-Fi",
                         active = wifiEnabled,
@@ -146,10 +154,9 @@ fun ControlCenterOverlay(
                         onClick = {
                             wifiEnabled = !wifiEnabled
                             PrivilegedSystemController.setWifiEnabled(wifiEnabled)
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
-                    GlassToggleTile(
+                    GlassCircleToggle(
                         icon = Icons.Rounded.Bluetooth,
                         label = "Bluetooth",
                         active = btEnabled,
@@ -157,10 +164,9 @@ fun ControlCenterOverlay(
                         onClick = {
                             btEnabled = !btEnabled
                             PrivilegedSystemController.setBluetoothEnabled(btEnabled)
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
-                    GlassToggleTile(
+                    GlassCircleToggle(
                         icon = Icons.Rounded.CellTower,
                         label = "Data",
                         active = dataEnabled,
@@ -168,10 +174,9 @@ fun ControlCenterOverlay(
                         onClick = {
                             dataEnabled = !dataEnabled
                             PrivilegedSystemController.setMobileDataEnabled(dataEnabled)
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
-                    GlassToggleTile(
+                    GlassCircleToggle(
                         icon = Icons.Rounded.FlashlightOn,
                         label = "Torch",
                         active = torchEnabled,
@@ -179,8 +184,7 @@ fun ControlCenterOverlay(
                         onClick = {
                             torchEnabled = !torchEnabled
                             PrivilegedSystemController.setTorchEnabled(context, torchEnabled)
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
                 }
 
@@ -188,8 +192,8 @@ fun ControlCenterOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .liquidGlass(RoundedCornerShape(20.dp), tintAlpha = 0.14f)
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .liquidGlass(CircleShape, tintAlpha = 0.18f)
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -208,19 +212,14 @@ fun ControlCenterOverlay(
                         modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
-                            activeTrackColor = Color.White.copy(alpha = 0.9f),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                            activeTrackColor = Color.White,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                         )
                     )
                 }
 
-                // Independent Alarm/Timer Volume Slider
                 IndependentAlarmVolumeSlider()
-
-                // iOS 27.3 VPN Profile Switcher
                 ControlCenterVpnSwitcher()
-
-                // iOS 27.3 Custom Headphone Frequency Equalizer
                 LiquidGlassCustomEQSheet()
             }
         }
@@ -228,44 +227,49 @@ fun ControlCenterOverlay(
 }
 
 @Composable
-private fun GlassToggleTile(
+private fun GlassCircleToggle(
     icon: ImageVector,
     label: String,
     active: Boolean,
     activeColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier = modifier
-            .height(78.dp)
-            .then(
-                if (active) {
-                    Modifier
-                        .clip(shape)
-                        .background(activeColor.copy(alpha = 0.85f))
-                        .border(1.dp, Color.White.copy(alpha = 0.5f), shape)
-                } else {
-                    Modifier.liquidGlass(shape, tintAlpha = 0.14f)
-                }
-            )
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.Start
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (active && activeColor == Color(0xFFFFD60A)) Color.Black else Color.White,
-            modifier = Modifier.size(22.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .then(
+                    if (active) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(activeColor, activeColor.copy(alpha = 0.72f))
+                                )
+                            )
+                            .border(1.4.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                    } else {
+                        Modifier.liquidGlass(CircleShape, tintAlpha = 0.20f)
+                    }
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active && activeColor == Color(0xFFFFD60A)) Color.Black else Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+        }
         Text(
             text = label,
-            color = if (active && activeColor == Color(0xFFFFD60A)) Color.Black else Color.White,
+            color = Color.White.copy(alpha = 0.88f),
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Medium
         )
     }
 }
